@@ -1,42 +1,46 @@
+version: '3.8'
+
 services:
   bm25-api:
     build: .
     container_name: ${CONTAINER_NAME:-bm25-api}
-    ports:
-      - "0.0.0.0:${HOST_PORT:-8080}:${CONTAINER_PORT:-8080}"
+
+    expose:
+      - "${CONTAINER_PORT:-8080}"
+
     volumes:
       - bm25_cache:${CACHE_PATH:-/cache}
+
     environment:
-      # Cache settings
+      # Cache / model caches
       - FASTEMBED_CACHE=${CACHE_PATH:-/cache}
       - HF_HOME=${CACHE_PATH:-/cache}
       
-      # Performance settings
+      # Performance settings (ограничение потоков, чтобы не забирать весь CPU)
       - OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
       - OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1}
       - MKL_NUM_THREADS=${MKL_NUM_THREADS:-1}
       
-      # Application settings
+      # App settings
       - HOST=${APP_HOST:-0.0.0.0}
       - PORT=${CONTAINER_PORT:-8080}
       - WORKERS=${WORKERS:-1}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - BATCH_SIZE_DEFAULT=${BATCH_SIZE_DEFAULT:-256}
       - THREADS_DEFAULT=${THREADS_DEFAULT:-1}
-      - API_KEY=${API_KEY:-}
-      
-      # Dense embedding settings (optional)
+      - API_KEY=${API_KEY:-}  # <- не забудь реально задать в .env продовый ключ
+
+      # Dense embedding (опционально)
       - DENSE_MODEL=${DENSE_MODEL:-}
       - ENABLE_DENSE=${ENABLE_DENSE:-false}
       
-      # Python settings
+      # Python runtime cleanliness
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONUNBUFFERED=1
       - PIP_NO_CACHE_DIR=1
     
     restart: ${RESTART_POLICY:-always}
     
-    # Health check with configurable intervals
     healthcheck:
       test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:${CONTAINER_PORT:-8080}/health', timeout=3)"]
       interval: ${HEALTH_CHECK_INTERVAL:-30s}
@@ -44,10 +48,6 @@ services:
       retries: ${HEALTH_CHECK_RETRIES:-5}
       start_period: ${HEALTH_CHECK_START_PERIOD:-10s}
     
-    # Resource limits (adjust based on ENABLE_DENSE)
-    # Sparse-only: ~400-600MB
-    # With dense (small model): ~800-1200MB  
-    # With dense (large model): ~2-3GB
     deploy:
       resources:
         limits:
@@ -62,6 +62,13 @@ services:
         max_attempts: ${RESTART_MAX_ATTEMPTS:-0}
         window: ${RESTART_WINDOW:-120s}
 
+    networks:
+      - n8n_internal_net
+
 volumes:
   bm25_cache:
     driver: local
+
+networks:
+  n8n_internal_net:
+    external: true
